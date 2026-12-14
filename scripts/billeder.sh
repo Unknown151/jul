@@ -55,4 +55,4 @@ if [[ $UPLOAD == 1 ]]; then
 fi
 
 echo
-echo "Husk: CONFIG.photos i public/index.html skal have $n linjer ('billeder/1.jpg' ... 'billeder/$n.jpg')."
+echo "Husk: CONFIG.photos i src/index.html skal have $n linjer ('billeder/1.jpg' ... 'billeder/$n.jpg')."
