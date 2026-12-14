@@ -1,0 +1,23 @@
+name = "jul"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# Kun jul.rsvn.dk – ingen *.workers.dev-adresse og ingen preview-URL'er.
+workers_dev = false
+preview_urls = false
+
+# Custom domain oprettes automatisk ved deploy (zonen ligger i samme konto).
+routes = [
+  { pattern = "jul.rsvn.dk", custom_domain = true }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Alt går gennem workeren først, så index.html også ligger bag cookie-tjekket.
+run_worker_first = true
+
+# Privat bucket: ingen r2.dev-adgang og intet custom domain. Kun workeren kan læse den.
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "julegave"

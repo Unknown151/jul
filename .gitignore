@@ -1,0 +1,16 @@
+node_modules/
+.wrangler/
+.dev.vars
+
+# Arbejdsmappe til billederne. Billeder af hende må ALDRIG i git – kun i R2.
+foto/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.webp
+*.gif
+*.tif
+*.tiff
+*.dng
