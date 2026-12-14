@@ -55,7 +55,9 @@
   #penalty.card { max-width:560px; border-color:var(--red); }
   .banner { color:#ff6b5b; font-weight:800; font-size:1.4rem; letter-spacing:.05em; }
   .photo-wrap { margin:16px 0; border-radius:14px; overflow:hidden; background:#000; }
-  #photo { display:block; width:100%; max-height:55vh; max-height:55dvh; object-fit:contain; }
+  #photo { display:block; width:100%; max-height:55vh; max-height:55dvh; object-fit:contain; animation:pop .35s ease-out; }
+  @keyframes pop { from { opacity:0; transform:scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { #photo { animation:none; } }
   #nophoto { padding:60px 10px; color:#888; display:none; }
   #count { font-size:3rem; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums; }
   .bar { height:8px; background:rgba(255,255,255,.12); border-radius:4px; overflow:hidden; }
@@ -125,11 +127,12 @@
 /* ============ INDSTILLINGER ============ */
 const CONFIG = {
   codeLength: 5,                 // antal cifre i koden
-  photos: [                      // de pinlige billeder, vises i rækkefølge
+  photos: [                      // de pinlige billeder: tilfældig rækkefølge, ingen gentagelser før alle er vist
     'billeder/1.jpg',
     'billeder/2.jpg',
     'billeder/3.jpg',
   ],
+  photoSeconds: 5,               // nyt billede hvert 5. sekund under en lockout (15 sek. = 3 billeder)
   lockoutSeconds: 10,            // første lockout
   lockoutStep: 5,                // +5 sek. for hver ekstra fejl
   lockoutMax: 60,                // loft
@@ -226,11 +229,7 @@ function messageIndex(i) {
   let st = store.get('order', null);
   if (!st || st.n !== n) st = { n, seq: [] };
   while (st.seq.length <= i) {
-    const next = [...Array(n).keys()];
-    for (let j = n - 1; j > 0; j--) {
-      const r = Math.floor(Math.random() * (j + 1));
-      [next[j], next[r]] = [next[r], next[j]];
-    }
+    const next = shuffled(n);
     if (st.seq.length && next[0] === st.seq[st.seq.length - 1]) next.push(next.shift());
     st.seq.push(...next);
   }
@@ -238,43 +237,115 @@ function messageIndex(i) {
   return st.seq[i];
 }
 
+function shuffled(n) {
+  const a = [...Array(n).keys()];
+  for (let j = n - 1; j > 0; j--) {
+    const r = Math.floor(Math.random() * (j + 1));
+    [a[j], a[r]] = [a[r], a[j]];
+  }
+  return a;
+}
+
+// Billeder: trækkes tilfældigt fra en "pose". Intet billede kommer igen, før alle har været
+// vist; så fyldes posen op på ny (og det første fra den nye pose er aldrig det sidst viste).
+function drawPhoto() {
+  const n = CONFIG.photos.length;
+  let st = store.get('bag', null);
+  if (!st || st.n !== n) st = { n, left: [], last: -1 };
+  if (!st.left.length) {
+    st.left = shuffled(n);
+    if (n > 1 && st.left[0] === st.last) st.left.push(st.left.shift());
+  }
+  st.last = st.left.shift();
+  store.set('bag', st);
+  return st.last;
+}
+
+// Ét <img> pr. billede, hentet i forvejen og byttet ind, så skiftet sker uden blink
+// (billederne har no-store, så browseren må ikke hente dem fra cache igen).
+const imgs = {};
+function photoEl(i) {
+  if (!imgs[i]) {
+    const im = imgs[i] = new Image();
+    im.alt = '';
+    im.onerror = () => { if ($('photo') === im) setNoPhoto(true); };
+    im.src = CONFIG.photos[i];
+  }
+  return imgs[i];
+}
+function setNoPhoto(missing) {
+  $('photo').style.display = missing ? 'none' : 'block';
+  $('nophoto').style.display = missing ? 'block' : 'none';
+}
+function showPhoto(i) {
+  const im = photoEl(i), old = $('photo');
+  if (old !== im) { old.removeAttribute('id'); im.id = 'photo'; old.replaceWith(im); }
+  setNoPhoto(im.complete && im.naturalWidth === 0);
+}
+
 const SECTIONS = ['lock', 'penalty', 'win', 'setup'];
 const show = id => SECTIONS.forEach(s => $(s).hidden = s !== id);
 const lockoutFor = n => Math.min(CONFIG.lockoutMax, CONFIG.lockoutSeconds + CONFIG.lockoutStep * (n - 1));
 
-function startPenalty(until, fresh) {
-  show('penalty');
-  const i = Math.max(0, fails - 1);
-  const img = $('photo');
-  img.style.display = 'block'; $('nophoto').style.display = 'none';
-  img.onerror = () => { img.style.display = 'none'; $('nophoto').style.display = 'block'; };
-  img.src = CONFIG.photos[i % CONFIG.photos.length];
-  $('pmsg').textContent = MESSAGES[messageIndex(i)];
-  if (fresh) lockoutEffects();
+// En lockout gemmes som { until, total, slot, photos: [...], msg }. Billederne trækkes først,
+// når deres 5-sekunders-plads begynder (plus ét i forvejen til forhåndsvisning), så en
+// genindlæsning viser det samme billede og ikke bruger nye af posen.
+function newLockout() {
   const total = lockoutFor(fails) * 1000;
+  const lo = { until: Date.now() + total, total, slot: CONFIG.photoSeconds * 1000, photos: [], msg: messageIndex(fails - 1) };
+  store.set('lockout', lo);
+  return lo;
+}
+
+function startPenalty(lo, fresh) {
+  show('penalty');
+  $('pmsg').textContent = MESSAGES[lo.msg] ?? MESSAGES[0];
+  const slots = Math.max(1, Math.ceil(lo.total / lo.slot));
+  let current = -1;
+  const ensure = k => {
+    if (k >= slots || lo.photos[k] !== undefined) return;
+    lo.photos[k] = drawPhoto();
+    store.set('lockout', lo);
+  };
   const timer = setInterval(tick, 250);
   function tick() {
-    const ms = until - Date.now();
+    const ms = lo.until - Date.now();
     if (ms <= 0) {
       clearInterval(timer);
-      store.set('until', 0);
+      store.set('lockout', null);
       show('lock');
       $('code').value = '';
       $('hint').textContent = `Forkerte forsøg indtil videre: ${fails}`;
       $('code').focus();
       return;
     }
+    const k = Math.min(slots - 1, Math.max(0, Math.floor((lo.total - ms) / lo.slot)));
+    if (k !== current) {
+      ensure(k);
+      if (k >= (lo.counted || 0)) {              // tæl hvert viste billede én gang til statistikken
+        store.set('shown', store.get('shown', 0) + 1);
+        lo.counted = k + 1;
+        store.set('lockout', lo);
+      }
+      current = k;
+      showPhoto(lo.photos[k]);
+      ensure(k + 1);
+      if (lo.photos[k + 1] !== undefined) photoEl(lo.photos[k + 1]);   // hent det næste i forvejen
+    }
     $('count').textContent = Math.ceil(ms / 1000);
-    $('bar').style.width = (ms / total * 100) + '%';
+    $('bar').style.width = (ms / lo.total * 100) + '%';
   }
   tick();
+  if (fresh) lockoutEffects();
 }
 
 function win(msg) {
   show('win');
+  const shown = store.get('shown', 0);
   $('winstats').textContent = fails === 0
     ? 'Første forsøg?! Det er næsten mistænkeligt.'
-    : `Det kostede kun ${fails} pinlige billede${fails === 1 ? '' : 'r'} 😇`;
+    : `Det kostede kun ${shown} pinlige billede${shown === 1 ? '' : 'r'} ` +
+      `(og ${fails} forkert${fails === 1 ? ' kode' : 'e koder'}) 😇`;
   $('winmsg').textContent = msg;
   const bits = ['🎉', '❄️', '🎁', '✨', '⭐'];
   for (let n = 0; n < 70; n++) {
@@ -305,9 +376,7 @@ $('form').addEventListener('submit', async e => {
   if (msg !== null) return win(msg);
   fails++;
   store.set('fails', fails);
-  const until = Date.now() + lockoutFor(fails) * 1000;
-  store.set('until', until);
-  startPenalty(until, true);
+  startPenalty(newLockout(), true);
 });
 
 $('fx').addEventListener('click', () => { fxOn = !fxOn; store.set('fx', fxOn); renderFx(); });
@@ -335,8 +404,8 @@ if (location.hash === '#setup') {
   $('form').hidden = true;
   $('hint').textContent = 'Ikke sat op endnu. Åbn siden med #setup.';
 } else {
-  const until = store.get('until', 0);
-  if (until > Date.now() && fails > 0) startPenalty(until);
+  const lo = store.get('lockout', null);
+  if (lo && lo.until > Date.now() && fails > 0) startPenalty(lo, false);
   else { show('lock'); if (fails) $('hint').textContent = `Forkerte forsøg indtil videre: ${fails}`; }
 }
 </script>

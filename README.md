@@ -61,7 +61,9 @@ Siden bruger demo-koden `12345`, indtil du gør det. Koden og beskeden står ald
 
 - **Lockouten ligger i browseren** (`localStorage`, prefix `julegave_`). Den overlever en genindlæsning, men ikke et privat vindue eller en ryddet browser. Det er en drillegave og ikke en bankboks.
 - **Lyd og rystelse** ved lockout kan slås fra med knappen under kodefeltet, og valget huskes. Rystelsen er slået fra, hvis telefonen beder om reduceret bevægelse. Lyden følger telefonens lydløs-knap på iPhone.
-- **Beskeder:** Er der flere beskeder end billeder, blandes rækkefølgen, og den samme besked kommer aldrig to gange i træk. Billederne vises altid i rækkefølge og starter forfra, når de er brugt op.
+- **Billeder under en lockout:** Der kommer et nyt billede hvert `CONFIG.photoSeconds` (5) sekund, så en lockout på 15 sek. viser 3 billeder. Billederne trækkes tilfældigt, og intet billede vises igen, før alle har været vist. Så starter en ny runde, og den begynder aldrig med det billede, der lige blev vist. En genindlæsning viser det samme billede og bruger ikke nye.
+- **Beskeder:** Der er én besked pr. forkert kode. Er der flere beskeder end billeder, blandes rækkefølgen, og den samme besked kommer aldrig to gange i træk.
+- **Statistikken** på gevinst-siden tæller de billeder, der faktisk er blevet vist, og antallet af forkerte koder.
 - **Skift nøglen:** `npx wrangler secret put ACCESS_KEY` med en ny værdi. Så holder gamle links og cookies op med at virke.
 
 ## Lokal udvikling
