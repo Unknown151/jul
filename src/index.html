@@ -32,8 +32,18 @@
     border:2px solid rgba(255,255,255,.2); border-radius:12px; padding:14px; outline:none;
   }
   input:focus, textarea:focus { border-color:var(--gold); }
-  #code { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:clamp(1.4rem, 7.5vw, 2rem); text-align:center;
-          letter-spacing:.3em; text-indent:.3em; margin:18px 0 12px; }
+  /* Kodefelt: én hvid streg pr. ciffer. Det rigtige felt ligger usynligt ovenpå og tager imod tastaturet. */
+  .slots { position:relative; display:flex; justify-content:center; gap:clamp(5px, 1.8vw, 10px); margin:22px 0 16px; }
+  .slot { flex:1 1 0; max-width:44px; height:clamp(48px, 13vw, 58px); position:relative;
+          display:flex; align-items:center; justify-content:center;
+          font-family:ui-monospace, Menlo, Consolas, monospace; font-size:clamp(1.5rem, 7vw, 2.1rem); font-weight:700; color:#fff;
+          border-bottom:3px solid rgba(255,255,255,.8); border-radius:2px; transition:border-color .15s; }
+  .slots:focus-within .slot.active { border-bottom-color:var(--gold); }
+  .slots:focus-within .slot.active::after { content:""; position:absolute; width:2px; height:50%; background:var(--gold);
+                                            animation:blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  #code { position:absolute; inset:0; z-index:2; width:100%; height:100%; padding:0; border:0; opacity:0;
+          font-size:16px; caret-color:transparent; cursor:text; }
   button {
     width:100%; font:inherit; font-weight:700; font-size:1.1rem; cursor:pointer;
     background:var(--red); color:#fff; border:0; border-radius:12px; padding:14px;
@@ -98,10 +108,12 @@
 <section id="lock" class="card">
   <div class="icon">🎁🔒</div>
   <h1>Din julegave er låst</h1>
-  <p>Find alle cifrene i pakken, og skriv koden herunder.</p>
+  <p>Se om du kan spotte alle tallene i dine fine billeder</p>
   <p class="small">Psst… forkerte koder har konsekvenser 😇</p>
   <form id="form" autocomplete="off">
-    <input id="code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" aria-label="Kode">
+    <div id="slots" class="slots">
+      <input id="code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" spellcheck="false" aria-label="Kode">
+    </div>
     <button id="btn" type="submit">Lås op</button>
   </form>
   <p id="hint" class="small"></p>
@@ -350,7 +362,7 @@ function startPenalty(lo, fresh) {
       clearInterval(timer);
       store.set('lockout', null);
       show('lock');
-      $('code').value = '';
+      $('code').value = ''; renderSlots();
       $('hint').textContent = `Forkerte forsøg indtil videre: ${fails}`;
       $('code').focus();
       return;
@@ -511,12 +523,45 @@ function tada() {
   } catch {}
 }
 
+// Stregerne under kodefeltet: én pr. ciffer, cifrene skrives ind, og den næste streg blinker.
+function renderSlots() {
+  const input = $('code');
+  const v = input.value.replace(/\D/g, '').slice(0, CONFIG.codeLength);
+  if (input.value !== v) input.value = v;
+  $('slots').querySelectorAll('.slot').forEach((el, i) => {
+    el.textContent = v[i] || '';
+    el.classList.toggle('active', i === v.length);
+  });
+}
+function initSlots() {
+  const wrap = $('slots'), input = $('code');
+  for (let i = 0; i < CONFIG.codeLength; i++) {
+    const el = document.createElement('span'); el.className = 'slot'; el.setAttribute('aria-hidden', 'true'); wrap.appendChild(el);
+  }
+  // Skriv altid i enden, også hvis man trykker midt i feltet: en markør (uden markering) flyttes
+  // til enden med det samme og én gang til lige efter. En rigtig markering (markér alt) får lov at
+  // blive, så det, man skriver eller indsætter, erstatter den.
+  const toEnd = () => {
+    const n = input.value.length;
+    if (input.selectionStart === input.selectionEnd && input.selectionStart !== n) input.setSelectionRange(n, n);
+  };
+  ['focus', 'click', 'mouseup', 'touchend', 'keydown'].forEach(ev =>
+    input.addEventListener(ev, () => { toEnd(); setTimeout(toEnd, 0); }));
+  // Indsætter man en hel kode, erstatter den det, der stod.
+  input.addEventListener('paste', e => {
+    const t = ((e.clipboardData && e.clipboardData.getData('text')) || '').replace(/\D/g, '');
+    if (t.length >= CONFIG.codeLength) { e.preventDefault(); input.value = t; renderSlots(); toEnd(); }
+  });
+  input.addEventListener('input', () => { renderSlots(); toEnd(); });
+  renderSlots();
+}
+
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
   const input = $('code'), btn = $('btn');
   const code = input.value.replace(/\D/g, '');
   if (code.length !== CONFIG.codeLength) {
-    input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
+    const sl = $('slots'); sl.classList.remove('shake'); void sl.offsetWidth; sl.classList.add('shake');
     $('hint').textContent = `Koden har ${CONFIG.codeLength} cifre 😉`;
     return;
   }
@@ -559,6 +604,7 @@ $('sreset').addEventListener('click', () => { store.clear(); fails = 0; $('srese
 
 // Start
 renderFx();
+initSlots();
 // Skriver man #setup i adresselinjen på en åben side, genindlæses der ikke af sig selv.
 addEventListener('hashchange', () => location.reload());
 if (location.hash === '#setup') {
