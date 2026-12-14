@@ -4,7 +4,7 @@ Kodeside med "straf-billeder" på `jul.rsvn.dk`. Den kører som en Cloudflare Wo
 
 ```
 src/worker.js        cookie-lås (hemmeligt link -> cookie), billeder fra R2, fælles headers
-public/index.html    hele siden (kodefelt, lockout, gevinst, #setup)
+src/index.html       hele siden (kodefelt, lockout, gevinst, #setup), bygget ind i workeren
 scripts/billeder.sh  klargør billeder (fjerner metadata, skalerer) og uploader til R2
 wrangler.toml
 ```
@@ -42,14 +42,14 @@ Scriptet roterer efter EXIF, fjerner alle metadata (EXIF, GPS, XMP, farveprofil)
 
 - **Udskift ét billede:** kør scriptet igen med alle billederne i den nye rækkefølge. Eller upload kun det ene:
   `npx wrangler r2 object put julegave/2.jpg --file foto/klar/2.jpg --content-type image/jpeg --remote`
-- **Ændret antal billeder:** ret `CONFIG.photos` i `public/index.html`, så den har én linje pr. billede, og kør `npx wrangler deploy`. Hvis der nu er færre billeder end før, bliver de gamle `n.jpg` liggende i R2, men siden viser dem ikke. Du kan slette dem med `npx wrangler r2 object delete julegave/<n>.jpg --remote`.
+- **Ændret antal billeder:** ret `CONFIG.photos` i `src/index.html`, så den har én linje pr. billede, og kør `npx wrangler deploy`. Hvis der nu er færre billeder end før, bliver de gamle `n.jpg` liggende i R2, men siden viser dem ikke. Du kan slette dem med `npx wrangler r2 object delete julegave/<n>.jpg --remote`.
 - Brug `--kun-klar` for kun at klargøre billederne uden at uploade dem, og `--lokal` for at uploade til den lokale R2 (`wrangler dev`).
 
 ## Kode og besked (#setup)
 
 1. Åbn `https://jul.rsvn.dk/#setup` (du skal have cookien).
 2. Skriv koden (kun tal) og beskeden med koden til boksen, og tryk **Generér**.
-3. Kopiér `secret: {...}` ind i `CONFIG.secret` i `public/index.html`. Sæt `CONFIG.codeLength` til det tal, der står i `// codeLength: N`.
+3. Kopiér `secret: {...}` ind i `CONFIG.secret` i `src/index.html`. Sæt `CONFIG.codeLength` til det tal, der står i `// codeLength: N`.
 4. `npx wrangler deploy`.
 5. Tryk **Nulstil forsøg/lockout i denne browser**, hvis du selv har testet.
 

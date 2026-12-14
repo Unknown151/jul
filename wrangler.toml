@@ -11,11 +11,12 @@ routes = [
   { pattern = "jul.rsvn.dk", custom_domain = true }
 ]
 
-[assets]
-directory = "./public"
-binding = "ASSETS"
-# Alt går gennem workeren først, så index.html også ligger bag cookie-tjekket.
-run_worker_first = true
+# Siden bygges ind i workeren som tekst (ingen statiske assets), så der ikke findes
+# nogen vej uden om cookie-tjekket.
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = false
 
 # Privat bucket: ingen r2.dev-adgang og intet custom domain. Kun workeren kan læse den.
 [[r2_buckets]]

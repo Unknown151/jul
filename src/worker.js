@@ -1,6 +1,8 @@
-// Julegave-lås: hemmeligt link -> cookie (samme mekanisme som todo.rsvn.dk), siden som statisk asset
+// Julegave-lås: hemmeligt link -> cookie (samme mekanisme som todo.rsvn.dk), siden bygget ind i workeren
 // og billederne fra en privat R2-bucket. Uden gyldig cookie svarer ALT med 404, så intet afslører,
 // at der findes noget her.
+
+import PAGE from './index.html';
 
 const COOKIE = 'julegave';
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
@@ -28,9 +30,8 @@ async function handle(request, env) {
   // Cookien tjekkes ovenfor, FØR vi overhovedet rører R2.
   const m = url.pathname.match(PHOTO_RE);
   if (m) return photo(`${m[1]}.jpg`, env);
-  if (url.pathname.startsWith('/billeder/')) return notFound();
-
-  return env.ASSETS.fetch(request);
+  if (url.pathname === '/') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  return notFound();
 }
 
 // ---------- Auth (samme som todo: HMAC af nøglen som session-token) ----------
