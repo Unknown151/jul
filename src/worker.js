@@ -7,6 +7,8 @@ import PAGE from './index.html';
 const COOKIE = 'julegave';
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 const PHOTO_RE = /^\/billeder\/([1-9]\d{0,2})\.jpg$/;
+// Gave-billeder: stien (tokenet) står kun i den krypterede besked, som kræver den rigtige kode.
+const WIN_RE = /^\/vinder\/([A-Za-z0-9_-]{24,64})\/([1-9]\d{0,2})\.jpg$/;
 
 const enc = new TextEncoder();
 
@@ -30,6 +32,8 @@ async function handle(request, env) {
   // Cookien tjekkes ovenfor, FØR vi overhovedet rører R2.
   const m = url.pathname.match(PHOTO_RE);
   if (m) return photo(`${m[1]}.jpg`, env);
+  const w = url.pathname.match(WIN_RE);
+  if (w) return photo(`vinder/${w[1]}/${w[2]}.jpg`, env);
   if (url.pathname === '/') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   return notFound();
 }

@@ -32,7 +32,8 @@
     border:2px solid rgba(255,255,255,.2); border-radius:12px; padding:14px; outline:none;
   }
   input:focus, textarea:focus { border-color:var(--gold); }
-  #code { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:2rem; text-align:center; letter-spacing:.4em; margin:18px 0 12px; }
+  #code { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:clamp(1.4rem, 7.5vw, 2rem); text-align:center;
+          letter-spacing:.3em; text-indent:.3em; margin:18px 0 12px; }
   button {
     width:100%; font:inherit; font-weight:700; font-size:1.1rem; cursor:pointer;
     background:var(--red); color:#fff; border:0; border-radius:12px; padding:14px;
@@ -63,9 +64,22 @@
   .bar { height:8px; background:rgba(255,255,255,.12); border-radius:4px; overflow:hidden; }
   #bar { height:100%; width:100%; background:var(--red); transition:width .25s linear; }
 
-  /* Gevinst */
-  #winmsg { white-space:pre-line; font-size:1.25rem; color:#fff; background:rgba(245,197,66,.12);
+  /* Gevinst: gave-billederne toner ind og ud bag et halvgennemsigtigt kort */
+  .card { position:relative; z-index:1; }
+  #winbg { position:fixed; inset:0; z-index:0; background:#050c07; overflow:hidden; opacity:0; transition:opacity 1.2s ease; }
+  #winbg.on { opacity:1; }
+  #winbg img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transform:scale(1.12);
+               transition:opacity 1.6s ease, transform 7s ease-out; }
+  #winbg::after { content:""; position:absolute; inset:0; z-index:100000;
+                  background:radial-gradient(ellipse at 50% 45%, rgba(0,0,0,.05), rgba(0,0,0,.5)); }
+  @media (prefers-reduced-motion: reduce) { #winbg img { transform:none !important; transition:opacity 1.6s ease; } }
+  #win.card { background:rgba(12,28,16,.4); border-color:rgba(245,197,66,.6);
+              backdrop-filter:blur(2px) saturate(1.15); -webkit-backdrop-filter:blur(2px) saturate(1.15);
+              text-shadow:0 1px 4px rgba(0,0,0,.75); }
+  #win .small { color:#f1e9d4; }
+  #winmsg { white-space:pre-line; font-size:1.25rem; color:#fff; background:rgba(0,0,0,.22);
             border:1px dashed var(--gold); border-radius:12px; padding:18px; margin-top:16px; }
+  #confetti { position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:20; }
   .flake { position:fixed; top:-2em; font-size:1.6rem; pointer-events:none; animation:fall linear forwards; z-index:10; }
   @keyframes fall { to { transform:translateY(115vh) rotate(540deg); } }
 
@@ -78,6 +92,8 @@
 </style>
 </head>
 <body>
+<div id="winbg" aria-hidden="true"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
 
 <section id="lock" class="card">
   <div class="icon">🎁🔒</div>
@@ -113,11 +129,16 @@
 <section id="setup" class="card" hidden>
   <div class="icon">🛠️</div>
   <h1>Opsætning</h1>
-  <p class="small">Kun til dig. Koden og beskeden bliver krypteret, så de ikke kan læses i kildekoden.</p>
+  <p class="small">Kun til dig. Koden, beskeden og stien til gave-billederne bliver krypteret, så de ikke kan læses i kildekoden.</p>
   <label>Kode (kun tal)</label>
   <input id="scode" inputmode="numeric">
+  <button id="sload" type="button" class="secondary">Hent besked og billeder fra den nuværende kode</button>
   <label>Besked hun får, når koden er rigtig</label>
-  <textarea id="smsg" placeholder="Koden til boksen er: 4 7 1 9"></textarea>
+  <textarea id="smsg" placeholder="Kom og hent din gave 🎁"></textarea>
+  <label>Gave-billeder: sti (vinder/… – fra foto/vinder-token)</label>
+  <input id="spics" autocomplete="off" spellcheck="false">
+  <label>Antal gave-billeder</label>
+  <input id="scount" inputmode="numeric">
   <button id="sgo" type="button">Generér</button>
   <button id="sreset" type="button" class="secondary">Nulstil forsøg/lockout i denne browser</button>
   <pre id="out"></pre>
@@ -126,7 +147,7 @@
 <script>
 /* ============ INDSTILLINGER ============ */
 const CONFIG = {
-  codeLength: 5,                 // antal cifre i koden
+  codeLength: 8,                 // antal cifre i koden
   photos: [                      // de pinlige billeder: tilfældig rækkefølge, ingen gentagelser før alle er vist
     'billeder/1.jpg',
     'billeder/2.jpg',
@@ -151,8 +172,8 @@ const CONFIG = {
   lockoutSeconds: 10,            // første lockout
   lockoutStep: 5,                // +5 sek. for hver ekstra fejl
   lockoutMax: 60,                // loft
-  // Generér med siden#setup og indsæt her. Demo-kode: 12345
-  secret: {"salt":"sHeMPTaFxXfQuujvgeBluQ==","iv":"BnJayGB0855B2oo0","data":"g7Q7CckHJJY8xoYIXKzONStD+twqPoAwSF4xZtthfjK/G3P06JaNrfEJQDtahYM0MIxsw5SDcd47PVDulXSwHqNDCIxlip5RQzkATbiI2VZCUfdczQZYEA=="},
+  // Generér med siden#setup og indsæt her (indeholder besked + sti til gave-billederne).
+  secret: {"salt":"5UN5S0Edz3kTDB6D4FWpgw==","iv":"yE0b3YedLi+thwKv","data":"wlzyk2vJ28uhb0tPIhgCNRlXsTPotf6XumA4lrz5OqJQThVr+/SUAeX/9T9NqZXTPThhIDyRl5R5L1bC2BvxVID05ecH8iAo1lV/84zXTP984lsMKiUUfgnbLAeQFaOf4d9a3VNxpTVBE/zaW73QIVF8FYuHbikzZmLrVVsqdQ=="},
 };
 
 const MESSAGES = [
@@ -354,25 +375,140 @@ function startPenalty(lo, fresh) {
   if (fresh) lockoutEffects();
 }
 
-function win(msg) {
+// Den krypterede del er JSON: { msg, pics: 'vinder/<token>', n }. Ældre secrets er bare tekst.
+function parsePayload(text) {
+  try {
+    const p = JSON.parse(text);
+    if (p && typeof p === 'object' && typeof p.msg === 'string') {
+      if (!/^vinder\/[A-Za-z0-9_-]{24,64}$/.test(p.pics || '') || !(p.n > 0)) { delete p.pics; delete p.n; }
+      return p;
+    }
+  } catch {}
+  return { msg: text };
+}
+
+function win(p, fresh) {
   show('win');
   const shown = store.get('shown', 0);
   $('winstats').textContent = fails === 0
     ? 'Første forsøg?! Det er næsten mistænkeligt.'
-    : `Det kostede kun ${shown} pinlige billede${shown === 1 ? '' : 'r'} ` +
+    : `Det kostede kun ${shown} ${shown === 1 ? 'pinligt billede' : 'pinlige billeder'} ` +
       `(og ${fails} forkert${fails === 1 ? ' kode' : 'e koder'}) 😇`;
-  $('winmsg').textContent = msg;
-  const bits = ['🎉', '❄️', '🎁', '✨', '⭐'];
-  for (let n = 0; n < 70; n++) {
+  $('winmsg').textContent = p.msg;
+  $('winmsg').hidden = !p.msg;
+  if (p.pics) slideshow(Array.from({ length: p.n }, (_, i) => `${p.pics}/${i + 1}.jpg`));
+  confetti();
+  if (fresh) tada();
+  const bits = ['🎄', '❄️', '🎁', '✨', '⭐'];
+  for (let n = 0; n < 40; n++) {
     const s = document.createElement('span');
     s.className = 'flake';
     s.textContent = bits[n % bits.length];
     s.style.left = Math.random() * 100 + 'vw';
-    s.style.animationDuration = 3 + Math.random() * 3 + 's';
-    s.style.animationDelay = Math.random() * 2.5 + 's';
+    s.style.animationDuration = 4 + Math.random() * 4 + 's';
+    s.style.animationDelay = 1.5 + Math.random() * 4 + 's';
     document.body.appendChild(s);
-    setTimeout(() => s.remove(), 9000);
+    setTimeout(() => s.remove(), 14000);
   }
+}
+
+// Gave-billederne i baggrunden: tilfældig rækkefølge, et nyt hvert 4,5 sek., toner ind over det forrige
+// med et langsomt zoom. Starter, så snart det første billede er hentet.
+function slideshow(urls) {
+  const bg = $('winbg');
+  const imgs = urls.map(u => { const im = new Image(); im.alt = ''; im.src = u; return im; });
+  const order = shuffled(imgs.length);
+  let pos = -1, z = 1, prev = null, started = false;
+  function next() {
+    for (let tries = 0; tries < imgs.length; tries++) {
+      pos = (pos + 1) % order.length;
+      const im = imgs[order[pos]];
+      if (!im.complete || !im.naturalWidth) continue;
+      if (im === prev) return;
+      if (!im.parentNode) bg.appendChild(im);
+      im.style.transition = 'none'; im.style.opacity = 0; im.style.transform = 'scale(1.12)';
+      void im.offsetWidth;
+      im.style.transition = ''; im.style.zIndex = ++z; im.style.opacity = 1; im.style.transform = 'scale(1)';
+      const old = prev; prev = im;
+      if (old) setTimeout(() => { if (prev !== old) old.style.opacity = 0; }, 1800);
+      bg.classList.add('on');
+      return;
+    }
+  }
+  const start = () => { if (!started) { started = true; next(); setInterval(next, 4500); } };
+  imgs.forEach(im => im.addEventListener('load', start, { once: true }));
+}
+
+// Julekonfetti: én stor eksplosion fra midten og to kanoner fra hjørnerne.
+function confetti() {
+  const cv = $('confetti'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W, H;
+  const fit = () => {
+    const d = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+  };
+  fit(); addEventListener('resize', fit);
+  const COLORS = ['#c0392b', '#e74c3c', '#1e8a4c', '#2ecc71', '#f5c542', '#ffffff'];
+  const EMOJI = ['🎄', '⭐', '❄️', '🎁', '🔔'];
+  const parts = [];
+  const burst = (x, y, count, angle, spread, speed) => {
+    for (let i = 0; i < count; i++) {
+      const a = angle + (Math.random() - 0.5) * spread, v = speed * (0.35 + Math.random() * 0.9);
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.35,
+        f: Math.random() * 6.3, w: 6 + Math.random() * 7, h: 9 + Math.random() * 9, c: COLORS[i % COLORS.length],
+        e: Math.random() < 0.14 ? EMOJI[i % EMOJI.length] : null, s: 18 + Math.random() * 14, t: 0, ttl: 230 + Math.random() * 170 });
+    }
+  };
+  const k = reduce ? 0.3 : 1;
+  burst(W / 2, H * 0.42, Math.round(260 * k), 0, Math.PI * 2, Math.min(W, H) * 0.045);
+  let pending = true;
+  setTimeout(() => {
+    burst(0, H, Math.round(110 * k), -Math.PI / 3, 0.6, H * 0.035);
+    burst(W, H, Math.round(110 * k), -Math.PI * 2 / 3, 0.6, H * 0.035);
+    pending = false;
+  }, 450);
+  let last = performance.now();
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.min(2.5, (now - last) / 16.67); last = now;
+    const drag = Math.pow(0.975, dt);
+    ctx.clearRect(0, 0, W, H);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.vx *= drag; p.vy = Math.min(4.5, p.vy * drag + 0.28 * dt);
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.f += 0.18 * dt; p.t += dt;
+      if (p.y > H + 40 || p.t > p.ttl) { parts.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (p.ttl - p.t) / 40);
+      ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      if (p.e) {
+        ctx.font = `${p.s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.e, 0, 0);
+      } else {
+        ctx.scale(1, Math.cos(p.f)); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      }
+      ctx.restore();
+    }
+    if (parts.length || pending) requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
+  });
+}
+
+// Lille fanfare (kun hvis lyd og rystelse er slået til).
+function tada() {
+  if (!fxOn) return;
+  if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 220]);
+  if (!audio) return;
+  try {
+    const t0 = audio.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = t0 + i * 0.09;
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (i === 3 ? 0.9 : 0.35));
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 1);
+    });
+  } catch {}
 }
 
 $('form').addEventListener('submit', async e => {
@@ -388,7 +524,7 @@ $('form').addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = 'Tjekker…';
   const msg = await tryDecrypt(code);
   btn.disabled = false; btn.textContent = 'Lås op';
-  if (msg !== null) return win(msg);
+  if (msg !== null) { store.set('won', code); return win(parsePayload(msg), true); }
   fails++;
   store.set('fails', fails);
   startPenalty(newLockout(), true);
@@ -397,11 +533,24 @@ $('form').addEventListener('submit', async e => {
 $('fx').addEventListener('click', () => { fxOn = !fxOn; store.set('fx', fxOn); renderFx(); });
 
 // Setup-tilstand: åbn siden med #setup
+$('sload').addEventListener('click', async () => {
+  const code = $('scode').value.replace(/\D/g, '');
+  if (!code) return alert('Skriv koden først');
+  const m = await tryDecrypt(code);
+  if (m === null) return alert('Koden passer ikke til den nuværende besked.');
+  const p = parsePayload(m);
+  $('smsg').value = p.msg || ''; $('spics').value = p.pics || ''; $('scount').value = p.n || '';
+});
 $('sgo').addEventListener('click', async () => {
   const code = $('scode').value.replace(/\D/g, '');
   const msg = $('smsg').value.trim();
+  let pics = $('spics').value.trim().replace(/\/+$/, '');
+  if (/^[A-Za-z0-9_-]{24,64}$/.test(pics)) pics = 'vinder/' + pics;   // kun tokenet indsat
+  const n = parseInt($('scount').value, 10) || 0;
   if (!code || !msg) return alert('Udfyld både kode og besked');
-  const s = await encryptMsg(code, msg);
+  if (pics && !/^vinder\/[A-Za-z0-9_-]{24,64}$/.test(pics)) return alert('Stien skal se sådan ud: vinder/<token>');
+  if (pics && !n) return alert('Skriv antallet af gave-billeder');
+  const s = await encryptMsg(code, JSON.stringify(pics ? { msg, pics, n } : { msg }));
   const out = $('out');
   out.style.display = 'block';
   out.textContent = `// codeLength: ${code.length}\nsecret: ${JSON.stringify(s)},`;
@@ -419,6 +568,14 @@ if (location.hash === '#setup') {
   $('form').hidden = true;
   $('hint').textContent = 'Ikke sat op endnu. Åbn siden med #setup.';
 } else {
+  const won = store.get('won', null);
+  if (won) {
+    // Hun har allerede knækket koden i denne browser: vis gevinsten igen.
+    SECTIONS.forEach(s => $(s).hidden = true);
+    tryDecrypt(won).then(m => { if (m !== null) win(parsePayload(m), false); else { store.set('won', null); boot(); } });
+  } else boot();
+}
+function boot() {
   const lo = store.get('lockout', null);
   if (lo && lo.until > Date.now() && fails > 0) startPenalty(lo, false);
   else { show('lock'); if (fails) $('hint').textContent = `Forkerte forsøg indtil videre: ${fails}`; }
